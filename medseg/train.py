@@ -61,23 +61,36 @@ def lr_scale(step, total, warmup):
 
 
 class Dist:
+    """collectives over the machines: gloo when every machine can reach every other, else through a hub (hub.py,
+    selected by HUB_RANK)"""
+
     def __init__(self):
         self.rank = int(os.environ.get("RANK", 0))
         self.world = int(os.environ.get("WORLD_SIZE", 1))
-        if self.world > 1:
+        self.hub = None
+        if self.world > 1 and "HUB_RANK" in os.environ:
+            from .hub import HubComm
+            self.hub = HubComm(self.rank, self.world, int(os.environ["HUB_RANK"]))
+        elif self.world > 1:
             dist.init_process_group("gloo", rank=self.rank, world_size=self.world, timeout=timedelta(minutes=30))
 
     def all_reduce(self, t):
+        if self.hub:
+            return self.hub.all_reduce(t)
         if self.world > 1:
             dist.all_reduce(t)
         return t
 
     def broadcast(self, t):
+        if self.hub:
+            return self.hub.broadcast(t)
         if self.world > 1:
             dist.broadcast(t, 0)
         return t
 
     def gather(self, obj):
+        if self.hub:
+            return self.hub.gather(obj)
         if self.world == 1:
             return [obj]
         out = [None] * self.world
@@ -85,15 +98,23 @@ class Dist:
         return out
 
     def barrier(self):
-        if self.world > 1:
+        if self.hub:
+            self.hub.barrier()
+        elif self.world > 1:
             dist.barrier()
+
+    def close(self):
+        if self.hub:
+            self.hub.close()
+        elif self.world > 1:
+            dist.destroy_process_group()
 
 
 class GradSync:
     """the trainable gradients flattened into one pinned CPU buffer, averaged over machines in one all_reduce"""
 
-    def __init__(self, params, d):
-        self.params, self.d = params, d
+    def __init__(self, params, d, clip):
+        self.params, self.d, self.clip = params, d, clip
         self.sizes = [p.numel() for p in params]
         self.buf = torch.empty(sum(self.sizes), dtype=torch.float32).pin_memory()
 
@@ -106,12 +127,18 @@ class GradSync:
         torch.cuda.synchronize()
         flat = torch.cat([self.buf, extra.float()])
         self.d.all_reduce(flat)
-        flat[:off] /= self.d.world
+        grads = flat[:off]
+        grads /= self.d.world
+        # One norm for all machines: summation order differs with thread count, so rank 0's value is shared.
+        norm = self.d.gather(float(grads.double().pow(2).sum().sqrt()))[0]
+        coef = min(1.0, self.clip / (norm + 1e-6))
+        if coef < 1.0:
+            grads *= coef
         off = 0
         for p, n in zip(self.params, self.sizes):
             p.grad.view(-1).copy_(flat[off:off + n], non_blocking=True)
             off += n
-        return flat[off:]
+        return flat[off:], norm
 
 
 class EMA:
@@ -234,7 +261,7 @@ def main():
           f"split at layer {a.split_layer}", flush=True)
     opt = torch.optim.AdamW(model.param_groups(a.lr, a.lr_head), weight_decay=a.weight_decay, betas=(0.9, 0.999))
     ema = EMA(params, a.ema)
-    sync = GradSync(params, d)
+    sync = GradSync(params, d, a.clip)
     start, best = 0, -1.0
     last_path = os.path.join(run_dir, "last.pt")
     if a.resume and d.gather(os.path.exists(last_path) if d.rank == 0 else None)[0]:
@@ -277,9 +304,8 @@ def main():
                 stats[idx[b["name"]]] += l
                 stats[len(names) + idx[b["name"]]] += 1
         t1 = time.time()
-        stats = sync(stats)
+        stats, gnorm = sync(stats)
         t2 = time.time()
-        gnorm = torch.nn.utils.clip_grad_norm_(params, a.clip, foreach=False).item()
         opt.step()
         ema.update()
         t3 = time.time()
@@ -323,8 +349,7 @@ def main():
     if log_f:
         log_f.close()
     d.barrier()
-    if d.world > 1:
-        dist.destroy_process_group()
+    d.close()
 
 
 def _broadcast_params(params, d):
