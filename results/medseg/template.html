@@ -1,0 +1,485 @@
+<meta charset="utf-8">
+<title>Jeveration Medical Segmentation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+/* Lab-notebook report: one reading column, charts as full-width figures, numbers in mono. */
+:root {
+  --bg: #f7f8f7; --surface: #ffffff; --ink: #141615; --ink-2: #4c524f; --ink-3: #7c8380;
+  --rule: #dfe3e1; --grid: #edf0ee; --ref: #141615;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #e87ba4; --run: #2a78d6;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121413; --surface: #1a1c1b; --ink: #eef0ef; --ink-2: #b9c0bc; --ink-3: #8a918d;
+  --rule: #2e3331; --grid: #232726; --ref: #eef0ef;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #d55181; --run: #3987e5;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121413; --surface: #1a1c1b; --ink: #eef0ef; --ink-2: #b9c0bc; --ink-3: #8a918d;
+  --rule: #2e3331; --grid: #232726; --ref: #eef0ef;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #d55181; --run: #3987e5;
+  color-scheme: dark; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 36px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font: 500 12px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font: 600 34px/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+h2 { font: 600 20px/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+h3 { font: 600 15px/1.2 var(--font-display); margin: 0; }
+.answer { font-size: 18px; line-height: 1.5; max-width: 68ch; margin: 0; }
+.meta { color: var(--ink-2); font-size: 13.5px; max-width: 75ch; margin: 0; }
+.status { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: 500 12.5px/1 var(--font-data); padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-2); background: var(--surface); }
+.chip b { color: var(--ink); font-weight: 500; }
+section { display: grid; gap: 14px; min-width: 0; }
+.sub { color: var(--ink-2); font-size: 13.5px; margin: 0; max-width: 75ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.dotsw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.fig { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; overflow-x: auto; position: relative; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px 22px; }
+.panels.wide { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.panel { min-width: 0; }
+.panel h3 { font-size: 14px; margin: 0 0 4px; letter-spacing: .01em; }
+.panel h3 small { font: 400 11px var(--font-data); color: var(--ink-3); margin-left: 6px; }
+svg text { font-family: var(--font-data); font-size: 10.5px; fill: var(--ink-3); }
+.toggle { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; width: max-content; max-width: 100%; flex-wrap: wrap; }
+.toggle button { font: 500 12.5px/1 var(--font-body); padding: 7px 12px; background: var(--surface); color: var(--ink-2); border: 0; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.toggle button:focus-visible { outline: 2px solid var(--run); outline-offset: -2px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font: 500 11.5px/1.2 var(--font-data); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
+thead tr.group th { text-align: center; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+td.num { font-family: var(--font-data); }
+td .best { font-weight: 600; color: var(--ink); }
+td .second { text-decoration: underline; text-underline-offset: 3px; }
+td .inf { color: var(--ink-3); font-size: 11px; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 12px/1.45 var(--font-data); padding: 7px 9px; border-radius: 5px; white-space: nowrap; z-index: 45; }
+.casehit { cursor: pointer; }
+.casehit:hover { stroke: var(--ink); stroke-width: 1.2; }
+#casepop { position: fixed; z-index: 40; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--grid); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 8px; font: 12px/1.4 var(--font-data); max-width: calc(100vw - 16px); }
+.caserow { display: flex; gap: 6px; margin-top: 6px; }
+.caserow figure { margin: 0; text-align: center; }
+.caserow figcaption { color: var(--ink-3); font-size: 11px; margin-top: 2px; }
+#casepop canvas { width: 130px; height: auto; display: block; border-radius: 3px; image-rendering: pixelated; }
+#casepanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 100vw); z-index: 30; background: var(--surface); border-left: 1px solid var(--grid); box-shadow: -8px 0 32px rgba(0,0,0,.25); overflow-y: auto; font: 13px/1.45 var(--font-data); color: var(--ink);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) 16px; }
+#casepanel canvas { width: 100%; height: auto; display: block; border-radius: 4px; image-rendering: pixelated; }
+#casepanel figure { margin: 0; }
+@media (min-width: 1000px) {
+  #casepanel { width: min(720px, 45vw); }
+  body.docked { margin-right: min(720px, 45vw); }
+}
+.casegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+#casepanel figcaption { color: var(--ink-2); margin-top: 4px; }
+#casepanel button { font: inherit; background: none; border: 1px solid var(--rule); color: var(--ink); border-radius: 5px; padding: 2px 9px; cursor: pointer; }
+#casepanel .close { float: right; }
+#casepanel .nav { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.caselegend { color: var(--ink-3); font-size: 11px; }
+.caselegend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 8px; vertical-align: -1px; }
+.gallery { display: grid; gap: 18px; }
+.gal-ds { display: grid; gap: 8px; }
+.gal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.gal-case { border: 1px solid var(--rule); border-radius: 6px; padding: 8px; cursor: pointer; background: var(--surface); display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; }
+.gal-case:hover, .gal-case:focus-visible { border-color: var(--ink-3); outline: none; }
+.gal-case .trip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.gal-case canvas { width: 100%; height: auto; display: block; border-radius: 3px; image-rendering: pixelated; }
+.gal-case .cap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font: 11px/1.3 var(--font-data); color: var(--ink-3); }
+.gal-case .head { font: 500 11.5px/1.3 var(--font-data); color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
+.notes { display: grid; gap: 8px; font-size: 13.5px; color: var(--ink-2); max-width: 78ch; }
+.notes p { margin: 0; }
+code { font-family: var(--font-data); font-size: .92em; }
+@media (max-width: 520px) { h1 { font-size: 27px; } .answer { font-size: 16px; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Jeveration · medical segmentation · test split</div>
+    <h1>Jeveration Medical Segmentation</h1>
+    <p class="answer" id="answer"></p>
+    <p class="meta" id="meta"></p>
+    <div class="status" id="status"></div>
+  </header>
+
+  <section>
+    <h2>Per-case Dice on the test sets</h2>
+    <p class="sub">One box per model and dataset over the per-case test Dice: dots are cases, the line is the median, the
+      diamond is the mean, and the dashed line is XTinyU-Net's mean. <b>Hover a dot</b> to see that case with both models'
+      predictions; <b>click it</b> to keep it open in the viewer beside the page.</p>
+    <div class="legend" id="boxlegend"></div>
+    <div class="fig"><div class="panels" id="boxes"></div></div>
+  </section>
+
+  <section>
+    <h2>Test metrics</h2>
+    <p class="sub" id="tablenote"></p>
+    <div class="tablewrap fig" style="padding:0"><table id="table"></table></div>
+  </section>
+
+  <section>
+    <h2>Sample cases</h2>
+    <p class="sub">For each dataset, Jeveration's best, median and worst test case by Dice, beside XTinyU-Net on the same
+      image. <span id="gallegend"></span> Click a case to open it in the viewer.</p>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section>
+    <h2>Training curves</h2>
+    <p class="sub" id="curvenote"></p>
+    <div class="toggle" role="group" aria-label="Curve metric">
+      <button data-metric="dice" aria-pressed="true">Val Dice</button>
+      <button data-metric="loss" aria-pressed="false">Loss</button>
+    </div>
+    <div class="legend" id="curvelegend"></div>
+    <div class="fig"><div class="panels wide" id="curves"></div></div>
+  </section>
+
+  <section>
+    <h2>Method and caveats</h2>
+    <div class="notes" id="notes"></div>
+  </section>
+</div>
+<div id="casepop" hidden></div>
+<aside id="casepanel" hidden aria-label="Case viewer" tabindex="-1"></aside>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const DATA = /*DATA*/null;
+const NS = "http://www.w3.org/2000/svg";
+const dsets = DATA.datasets, models = DATA.models;
+const DS_COLOR = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
+const pct = v => v == null ? "–" : (100 * v).toFixed(1) + "%";
+const num = (v, d = 2) => v == null ? "–" : v.toFixed(d);
+const mlabel = id => models.find(m => m.id === id).label;
+const mshort = id => id === "jeveration" ? "Jeveration" : "XTinyU-Net";
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+const tip = document.getElementById("tip");
+function showTip(html, e) {
+  tip.innerHTML = html; tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 12, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - 12);
+  if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - 10);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+
+// Header
+(function header() {
+  const works = dsets.filter(d => d.models.jeveration.dice >= .5), fails = dsets.filter(d => d.models.jeveration.dice < .5);
+  const diff = d => { const g = 100 * (d.models.jeveration.dice - d.models.xtiny.dice); return `${Math.abs(g).toFixed(1)} pts ${g >= 0 ? "above" : "below"}`; };
+  const list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  document.getElementById("answer").textContent =
+    `One Jeveration model fine-tuned on all four datasets reaches ${list(works.map(d => `${pct(d.models.jeveration.dice)} test Dice on ${d.label} (${diff(d)} XTinyU-Net)`))}` +
+    (fails.length ? `, and fails on ${list(fails.map(d => `${d.label} (${pct(d.models.jeveration.dice)})`))}.` : ".");
+  const m = DATA.meta;
+  document.getElementById("meta").innerHTML =
+    `Frozen Qwen3.5-4B with Jeveration's released LoRA, dense queries and a 2-class segmentation head, fine-tuned from the release for ` +
+    `${m.steps.toLocaleString()} steps (global batch 48) on the four training sets together; each image comes with a prompt naming its modality and target. ` +
+    `Dice, HD95 and MASD are per case on each dataset's held-out test split, with the xTinyU-Net / nnU-Net metric code, scored identically for both models. ` +
+    `Jeveration is evaluated with its EMA weights at step ${DATA.ckpt_step}.`;
+  document.getElementById("status").innerHTML =
+    dsets.map(d => `<span class="chip">${d.label} <b>${d.case_ids.length}</b> test cases</span>`).join("") +
+    `<span class="chip"><b>${(m.steps * m.s_step / 3600).toFixed(1)} h</b> on 3 machines × 2 RTX 4070</span>`;
+})();
+
+// Case thumbnails, loaded per dataset on first use from thumbs/<dataset>.json
+const thumbCache = {}, imgCache = new Map();
+const PRED_RGB = [0, 208, 255], GT_RGB = [255, 212, 0];
+const MASK_ONLY = new Set(["fives"]);
+const loadThumbs = ds => thumbCache[ds] ??= fetch(`thumbs/${ds}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+const loadImg = src => { if (!imgCache.has(src)) imgCache.set(src, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })); return imgCache.get(src); };
+async function labels(src, w, h) {
+  const im = await loadImg(src); if (!im) return null;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(px[4 * i] / 64);
+  return out;
+}
+function overlay(px, gt, pr, w, h) {
+  if (pr) for (let i = 0; i < w * h; i++) if (pr[i]) for (let k = 0; k < 3; k++) px[4 * i + k] = px[4 * i + k] * .5 + PRED_RGB[k] * .5;
+  if (!gt) return;
+  // ground-truth outline two pixels wide: the edge pixels and the pixels just outside them
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, v = gt[i];
+    let edge = false;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nx = x + dx, ny = y + dy, u = nx < 0 || ny < 0 || nx >= w || ny >= h ? 0 : gt[ny * w + nx];
+      if (u !== v) edge = true;
+    }
+    if (edge) { px[4 * i] = GT_RGB[0]; px[4 * i + 1] = GT_RGB[1]; px[4 * i + 2] = GT_RGB[2]; }
+  }
+}
+// what: null = the image alone, "gt" = the ground truth, or a model id; FIVES shows masks white on black
+async function drawCase(canvas, ds, entry, what) {
+  const im = await loadImg(entry.img); if (!im) return;
+  const w = im.width, h = im.height; canvas.width = w; canvas.height = h;
+  const g = canvas.getContext("2d");
+  if (MASK_ONLY.has(ds) && what !== null) {
+    const m = await labels(what === "gt" ? entry.gt : entry.pred[what], w, h); if (!m) return;
+    const data = g.createImageData(w, h);
+    for (let i = 0; i < m.length; i++) { const v = m[i] ? 255 : 0; data.data[4 * i] = data.data[4 * i + 1] = data.data[4 * i + 2] = v; data.data[4 * i + 3] = 255; }
+    g.putImageData(data, 0, 0); return;
+  }
+  g.drawImage(im, 0, 0);
+  if (what === null) return;
+  const gt = await labels(entry.gt, w, h), pr = what !== "gt" && entry.pred[what] ? await labels(entry.pred[what], w, h) : null;
+  const data = g.getImageData(0, 0, w, h);
+  overlay(data.data, gt, pr, w, h);
+  g.putImageData(data, 0, 0);
+}
+function legendHtml(ds) {
+  if (MASK_ONLY.has(ds)) return `<span class="caselegend">masks: white = vessel</span>`;
+  return `<span class="caselegend"><i style="background:rgb(${GT_RGB})"></i>outline = ground truth <i style="background:rgb(${PRED_RGB})"></i>fill = prediction</span>`;
+}
+const caseDice = (d, i) => models.map(m => ({ id: m.id, dice: d.models[m.id].cases.dice[i], hd95: d.models[m.id].cases.hd95[i] }));
+const pop = document.getElementById("casepop"), panel = document.getElementById("casepanel");
+let popToken = 0, lastEvt = null;
+function placePop(e) {
+  lastEvt = e; if (pop.hidden) return;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let x = e.clientX + 16, y = e.clientY + 16;
+  if (x + pw > innerWidth - 8) x = Math.max(8, e.clientX - pw - 16);
+  if (y + ph > innerHeight - 8) y = Math.max(8, innerHeight - ph - 8);
+  pop.style.left = x + "px"; pop.style.top = y + "px";
+}
+async function casePop(ref, e) {
+  const token = ++popToken, { d, i } = ref, id = d.case_ids[i], maskOnly = MASK_ONLY.has(d.id);
+  const shown = [null, ...(maskOnly ? ["gt"] : []), ...models.map(m => m.id)];
+  const cap = w => w === null ? "image" : w === "gt" ? "ground truth" : `${mshort(w)} ${pct(d.models[w].cases.dice[i])}`;
+  pop.innerHTML = `<b>${d.label}</b> · ${id}` +
+    `<div class="caserow">${shown.map(w => `<figure><canvas></canvas><figcaption>${cap(w)}</figcaption></figure>`).join("")}</div>` +
+    legendHtml(d.id) + `<div class="caselegend">click to keep it open</div>`;
+  pop.hidden = false; placePop(e);
+  const th = await loadThumbs(d.id); if (token !== popToken) return;
+  const entry = th && th[id];
+  if (!entry) { pop.querySelector(".caserow").textContent = th ? "no image for this case" : "images unavailable"; return; }
+  await Promise.all([...pop.querySelectorAll("canvas")].map((cv, j) => drawCase(cv, d.id, entry, shown[j])));
+  if (token === popToken && lastEvt) placePop(lastEvt);
+}
+function casePopHide() { popToken++; pop.hidden = true; }
+// the viewer steps through a dataset's cases in Jeveration's Dice order, worst first
+const order = {};
+const dsOrder = d => order[d.id] ??= d.case_ids.map((_, i) => i).sort((a, b) => (d.models.jeveration.cases.dice[a] ?? 0) - (d.models.jeveration.cases.dice[b] ?? 0));
+async function casePanel(ref) {
+  const { d, i } = ref, id = d.case_ids[i], ord = dsOrder(d), rank = ord.indexOf(i);
+  const shown = [null, "gt", ...models.map(m => m.id)];
+  const cap = w => w === null ? "image" : w === "gt" ? "ground truth" :
+    `${mlabel(w)}: Dice ${pct(d.models[w].cases.dice[i])} · HD95 ${num(d.models[w].cases.hd95[i] === "inf" ? null : d.models[w].cases.hd95[i])}`;
+  panel.innerHTML = `<button class="close" aria-label="Close the viewer">close</button><b>${d.label}</b> · ${d.modality}<br>${id}<br>` +
+    caseDice(d, i).map(c => `${mshort(c.id)} ${pct(c.dice)}`).join(" · ") + `<br>${legendHtml(d.id)}` +
+    `<div class="nav"><button data-step="-1">← worse</button><button data-step="1">better →</button>` +
+    `<span class="caselegend">case ${rank + 1} of ${ord.length} by Jeveration Dice, worst first · arrow keys step</span></div>` +
+    `<div class="casegrid">${shown.map(w => `<figure><canvas></canvas><figcaption>${cap(w)}</figcaption></figure>`).join("")}</div>`;
+  panel.hidden = false; document.body.classList.add("docked"); panel.dataset.ds = d.id; panel.dataset.i = i;
+  panel.querySelector(".close").onclick = closePanel;
+  panel.querySelectorAll("[data-step]").forEach(b => b.onclick = () => stepPanel(+b.dataset.step));
+  panel.focus({ preventScroll: true });
+  const th = await loadThumbs(d.id), entry = th && th[id];
+  if (!entry || panel.dataset.ds !== d.id || +panel.dataset.i !== i) return;
+  [...panel.querySelectorAll("canvas")].forEach((cv, j) => drawCase(cv, d.id, entry, shown[j]));
+}
+function stepPanel(s) {
+  const d = dsets.find(x => x.id === panel.dataset.ds); if (!d) return;
+  const ord = dsOrder(d), k = ord.indexOf(+panel.dataset.i) + s;
+  if (k >= 0 && k < ord.length) casePanel({ d, i: ord[k] });
+}
+function closePanel() { panel.hidden = true; document.body.classList.remove("docked"); }
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closePanel();
+  if (panel.hidden) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); stepPanel(1); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); stepPanel(-1); }
+});
+
+// Per-case box plots: one panel per dataset, one box per model
+document.getElementById("boxlegend").innerHTML = models.map(m => `<span><i class="dotsw" style="background:${m.color}"></i>${m.label}</span>`).join("");
+function quant(s, q) { const i = (s.length - 1) * q, f = Math.floor(i); return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f); }
+(function boxes() {
+  const host = document.getElementById("boxes");
+  const W = 260, H = 240, L = 30, R = 8, T = 8, B = 22, cw = (W - L - R) / models.length;
+  const y = v => T + (1 - v) * (H - T - B);
+  for (const [di, d] of dsets.entries()) {
+    const div = document.createElement("div"); div.className = "panel";
+    div.innerHTML = `<h3>${d.label}<small>${d.case_ids.length} cases</small></h3>`; host.appendChild(div);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": `Per-case test Dice, ${d.label}` }, div);
+    for (let v = 0; v <= 1.0001; v += .25) {
+      el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
+      el("text", { x: L - 5, y: y(v) + 3.5, "text-anchor": "end" }, svg).textContent = Math.round(100 * v);
+    }
+    const ref = d.models.xtiny;
+    el("line", { x1: L, x2: W - R, y1: y(ref.dice), y2: y(ref.dice), stroke: "var(--ink-3)", "stroke-dasharray": "3 3" }, svg);
+    models.forEach((m, mi) => {
+      const vals = d.models[m.id].cases.dice, idx = vals.map((_, i) => i).filter(i => vals[i] != null).sort((a, b) => vals[a] - vals[b]);
+      const s = idx.map(i => vals[i]), x0 = L + (mi + .5) * cw, bw = cw * .42, col = m.color;
+      const q1 = quant(s, .25), q3 = quant(s, .75), iqr = q3 - q1, med = quant(s, .5), mu = mean(s);
+      const wlo = s.find(v => v >= q1 - 1.5 * iqr), whi = [...s].reverse().find(v => v <= q3 + 1.5 * iqr);
+      const jit = j => (((idx[j] * 2654435761) >>> 0) % 1000 / 1000 - .5) * cw * .78;
+      s.forEach((v, j) => el("circle", { cx: x0 + jit(j), cy: y(v), r: 1.7, fill: col, opacity: .35 }, svg));
+      el("line", { x1: x0, x2: x0, y1: y(whi), y2: y(q3), stroke: col, "stroke-width": 1.5 }, svg);
+      el("line", { x1: x0, x2: x0, y1: y(q1), y2: y(wlo), stroke: col, "stroke-width": 1.5 }, svg);
+      el("rect", { x: x0 - bw / 2, y: y(q3), width: bw, height: Math.max(1, y(q1) - y(q3)), fill: col, "fill-opacity": .16, stroke: col, "stroke-width": 1.5, rx: 2 }, svg);
+      el("line", { x1: x0 - bw / 2, x2: x0 + bw / 2, y1: y(med), y2: y(med), stroke: col, "stroke-width": 2.5 }, svg);
+      const my = y(mu), r = 4;
+      el("path", { d: `M${x0},${my - r}L${x0 + r},${my}L${x0},${my + r}L${x0 - r},${my}Z`, fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": 1 }, svg);
+      el("text", { x: x0, y: H - 6, "text-anchor": "middle" }, svg).textContent = mshort(m.id);
+      const html = `${m.label} · ${d.label}<br>mean ${pct(mu)}, median ${pct(med)}<br>IQR ${pct(q1)} – ${pct(q3)} · ${s.length} cases` +
+        (m.id !== "xtiny" ? `<br>mean vs XTinyU-Net: ${mu - ref.dice >= 0 ? "+" : "−"}${Math.abs(100 * (mu - ref.dice)).toFixed(1)} pts` : "");
+      const hit = el("rect", { x: x0 - cw / 2, y: T, width: cw, height: H - T - B, fill: "transparent" }, svg);
+      hit.addEventListener("mousemove", e => showTip(html, e));
+      hit.addEventListener("mouseleave", () => tip.hidden = true);
+      s.forEach((v, j) => {
+        const p = el("circle", { cx: x0 + jit(j), cy: y(v), r: 3.2, fill: "transparent", class: "casehit" }, svg);
+        const ref2 = { d, i: idx[j] };
+        p.addEventListener("mouseenter", e => { tip.hidden = true; casePop(ref2, e); });
+        p.addEventListener("mousemove", e => placePop(e));
+        p.addEventListener("mouseleave", casePopHide);
+        p.addEventListener("click", () => { casePopHide(); casePanel(ref2); });
+      });
+    });
+  }
+})();
+
+// Table: Params and FLOPs, then Dice / HD95 / MASD per dataset, then mean Dice
+(function table() {
+  const c = DATA.cost, fmtP = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : (v / 1e3).toFixed(1) + "k";
+  const fmtF = v => v >= 1e12 ? (v / 1e12).toFixed(1) + "T" : (v / 1e9).toFixed(2) + "G";
+  const xP = mean(dsets.map(d => c.xtiny.params[d.id])), xF = mean(dsets.map(d => c.xtiny.flops[d.id]));
+  const rel = (v, r) => { const p = 100 * (v / r - 1); return `<span class="inf"> (${p >= 0 ? "+" : "−"}${Math.abs(p) >= 1e4 ? Math.round(Math.abs(p) / 100).toLocaleString() + "×10²" : Math.abs(p).toFixed(0)}%)</span>`; };
+  const rows = models.map(m => {
+    const cells = [];
+    for (const d of dsets) for (const k of ["dice", "hd95", "masd"]) cells.push({ k, d, v: d.models[m.id][k], inf: d.models[m.id][k + "_inf"] });
+    return { m, cells, meanDice: mean(dsets.map(d => d.models[m.id].dice)) };
+  });
+  const mark = (v, col, higher) => {
+    const vs = rows.map(r => col(r)).filter(x => x != null), sorted = [...new Set(vs)].sort((a, b) => higher ? b - a : a - b);
+    return v === sorted[0] ? "best" : v === sorted[1] ? "second" : "";
+  };
+  let h = `<thead><tr class="group"><th></th><th colspan="2"></th>${dsets.map(d => `<th colspan="3">${d.label}</th>`).join("")}<th></th></tr>` +
+    `<tr><th>Model</th><th>Params</th><th>FLOPs</th>${dsets.map(() => `<th>Dice</th><th>HD95</th><th>MASD</th>`).join("")}<th>Mean Dice</th></tr></thead><tbody>`;
+  for (const r of rows) {
+    const jev = r.m.id === "jeveration";
+    const P = jev ? c.jeveration.params : xP, F = jev ? c.jeveration.flops : xF;
+    h += `<tr><td>${r.m.label}</td><td class="num">${fmtP(P)}${jev ? rel(P, xP) + `<br><span class="inf">${fmtP(c.jeveration.trainable)} trained</span>` : ""}</td>` +
+      `<td class="num">${jev ? "≈" : ""}${fmtF(F)}${jev ? rel(F, xF) : ""}</td>`;
+    r.cells.forEach((x, ci) => {
+      const higher = x.k === "dice", cls = mark(x.v, rr => rr.cells[ci].v, higher);
+      const txt = x.k === "dice" ? pct(x.v) : num(x.v);
+      h += `<td class="num"><span class="${cls}">${txt}</span>${x.inf ? `<span class="inf" title="${x.inf} case${x.inf > 1 ? "s" : ""} with an infinite distance left out of the mean"> (${x.inf}∞)</span>` : ""}</td>`;
+    });
+    h += `<td class="num"><span class="${mark(r.meanDice, rr => rr.meanDice, true)}">${pct(r.meanDice)}</span></td></tr>`;
+  }
+  document.getElementById("table").innerHTML = h + "</tbody>";
+  document.getElementById("tablenote").innerHTML =
+    `Means over the test cases of each dataset. HD95 and MASD are in pixels of the label's native size (lower is better). ` +
+    `A distance is infinite when a prediction or ground truth has no foreground; those cases are counted in brackets and left out of the mean ` +
+    `(nnU-Net's own mean would be ∞). Bold marks the best value in each column. XTinyU-Net's Params and FLOPs are averaged over the four datasets ` +
+    `(FLOPs per patch at each dataset's 2D patch size); Jeveration's FLOPs are an estimate for one 576×768 image (see the method notes).`;
+})();
+
+// Sample cases: best, median and worst by Jeveration Dice
+(function gallery() {
+  document.getElementById("gallegend").innerHTML = `Overlays: <span style="color:rgb(${GT_RGB})">■</span> ground-truth outline, ` +
+    `<span style="color:rgb(${PRED_RGB})">■</span> prediction fill; FIVES shows plain masks (white = vessel), with the ground truth first.`;
+  const host = document.getElementById("gallery");
+  for (const d of dsets) {
+    const ord = dsOrder(d), picks = [["best", ord[ord.length - 1]], ["median", ord[Math.floor(ord.length / 2)]], ["worst", ord[0]]];
+    const box = document.createElement("div"); box.className = "gal-ds";
+    box.innerHTML = `<h3>${d.label} <span class="caselegend">${d.modality}</span></h3><div class="gal-row"></div>`;
+    host.appendChild(box);
+    const row = box.querySelector(".gal-row");
+    for (const [tag, i] of picks) {
+      const id = d.case_ids[i], maskOnly = MASK_ONLY.has(d.id);
+      const shown = maskOnly ? ["gt", "jeveration", "xtiny"] : [null, "jeveration", "xtiny"];
+      const b = document.createElement("button"); b.className = "gal-case"; b.type = "button";
+      b.setAttribute("aria-label", `Open ${d.label} case ${id} in the viewer`);
+      b.innerHTML = `<div class="head"><span>${tag}</span><span>${id}</span></div><div class="trip">${shown.map(() => "<canvas></canvas>").join("")}</div>` +
+        `<div class="cap">${shown.map(w => `<span>${w === null ? "image" : w === "gt" ? "ground truth" : `${mshort(w)} ${pct(d.models[w].cases.dice[i])}`}</span>`).join("")}</div>`;
+      b.onclick = () => casePanel({ d, i });
+      row.appendChild(b);
+      loadThumbs(d.id).then(th => { const e = th && th[id]; if (e) [...b.querySelectorAll("canvas")].forEach((cv, j) => drawCase(cv, d.id, e, shown[j])); });
+    }
+  }
+})();
+
+// Training curves: val Dice per dataset, or train and val loss per dataset
+let metric = "dice";
+document.getElementById("curvenote").textContent =
+  `Validation every 150 steps on each dataset's fold-0 validation split, with the EMA weights (decay 0.999); the training loss is each dataset's ` +
+  `share of the batch, averaged over 50 steps. Hover a panel for values.`;
+function curves() {
+  const host = document.getElementById("curves"); host.innerHTML = "";
+  const V = DATA.val, Tr = DATA.train, maxStep = DATA.meta.steps;
+  document.getElementById("curvelegend").innerHTML = dsets.map((d, k) => `<span><i class="sw" style="background:${DS_COLOR[k]}"></i>${d.label}</span>`).join("") +
+    (metric === "dice" ? `<span><i class="sw" style="background:var(--ink)"></i>mean</span>` : `<span>· train dashed, val solid</span>`);
+  const panels = metric === "dice"
+    ? [{ title: "Validation Dice", series: [...dsets.map((d, k) => ({ label: d.label, x: V.step, y: V[d.id + "_dice"], color: DS_COLOR[k] })),
+        { label: "mean", x: V.step, y: V.mean_dice, color: "var(--ink)", width: 2.4 }], lo: 0, hi: 1, fmt: v => (100 * v).toFixed(0), tipf: pct }]
+    : [{ title: "Cross-entropy loss", series: [...dsets.map((d, k) => ({ label: d.label + " train", x: Tr.step, y: Tr["loss_" + d.id], color: DS_COLOR[k], dash: "4 3" })),
+        ...dsets.map((d, k) => ({ label: d.label + " val", x: V.step, y: V[d.id + "_loss"], color: DS_COLOR[k] }))], lo: 0, fmt: v => v.toFixed(2), tipf: v => v == null ? "–" : v.toFixed(3) }];
+  for (const p of panels) {
+    const div = document.createElement("div"); div.className = "panel"; div.innerHTML = `<h3>${p.title}</h3>`; host.appendChild(div);
+    const W = 640, H = 260, L = 38, R = 12, T = 10, B = 26;
+    const all = p.series.flatMap(s => s.y.filter(v => v != null));
+    const lo = p.lo ?? Math.min(...all), hi = p.hi ?? Math.ceil(Math.max(...all) * 10) / 10;
+    const x = s => L + s / maxStep * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": p.title }, div);
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (hi - lo) * i / 4;
+      el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
+      el("text", { x: L - 5, y: y(v) + 3.5, "text-anchor": "end" }, svg).textContent = p.fmt(v);
+    }
+    for (let s = 0; s <= maxStep; s += 500) el("text", { x: x(s), y: H - 8, "text-anchor": "middle" }, svg).textContent = s.toLocaleString();
+    el("text", { x: W - R, y: H - 8, "text-anchor": "end" }, svg).textContent = "";
+    for (const s of p.series) {
+      const pts = s.x.map((xx, i) => s.y[i] == null ? null : `${x(xx).toFixed(1)},${y(s.y[i]).toFixed(1)}`).filter(Boolean);
+      el("polyline", { points: pts.join(" "), fill: "none", stroke: s.color, "stroke-width": s.width || 1.6, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round" }, svg);
+    }
+    const guide = el("line", { x1: 0, x2: 0, y1: T, y2: H - B, stroke: "var(--ink-3)", opacity: 0 }, svg);
+    const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => {
+      const b = svg.getBoundingClientRect(), step = ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * maxStep;
+      const near = s => { let k = 0; s.x.forEach((xx, i) => { if (Math.abs(xx - step) < Math.abs(s.x[k] - step)) k = i; }); return k; };
+      const k0 = near(p.series[0]);
+      guide.setAttribute("x1", x(p.series[0].x[k0])); guide.setAttribute("x2", x(p.series[0].x[k0])); guide.setAttribute("opacity", .5);
+      showTip(`step ${p.series[0].x[k0]}<br>` + p.series.map(s => { const k = near(s); return `${s.label}: ${p.tipf(s.y[k])}`; }).join("<br>"), e);
+    });
+    hit.addEventListener("mouseleave", () => { tip.hidden = true; guide.setAttribute("opacity", 0); });
+  }
+}
+document.querySelectorAll("[data-metric]").forEach(b => b.onclick = () => {
+  metric = b.dataset.metric;
+  document.querySelectorAll("[data-metric]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  curves();
+});
+curves();
+
+// Method notes
+(function notes() {
+  const m = DATA.meta;
+  document.getElementById("notes").innerHTML = [
+    `<b>Model.</b> Jeveration's frozen Qwen3.5-4B and vision tower, with its released rank-256 LoRA, 18×24 dense queries and their visual embedding trained further, ` +
+    `and one new 2-class head (Linear 2560→1024, SiLU, Linear 1024→16·16·2 per query) shared by all four datasets. Its first layer starts from the released NYUv2 segmentation head. ` +
+    `The head's 144×192 output is upsampled bilinearly to each label's size. Inputs are resized to 576×768, so square images are stretched.`,
+    `<b>Prompts.</b> Each image is paired with "Segment this &lt;modality&gt;: give every pixel one of these classes: background, &lt;target&gt;.", e.g. ` +
+    `"Segment this breast ultrasound image: … background, breast lesion."`,
+    `<b>Training.</b> AdamW, learning rate 1e-5 for LoRA and queries and 1e-4 for the head, 50 warm-up steps then cosine decay, EMA 0.999, per-pixel cross-entropy. ` +
+    `Datasets are drawn equally often. ${m.steps.toLocaleString()} steps of 48 images (16 per machine), data-parallel over three machines, each splitting the model across its two 12 GB GPUs; ` +
+    `${m.s_step.toFixed(1)} s per step (${m.s_compute.toFixed(1)} s compute, ${m.s_sync.toFixed(1)} s gradient exchange), peak ${m.mem.toFixed(1)} GB per GPU.`,
+    `<b>Reference.</b> XTinyU-Net (width 8) trained separately on each dataset with nnU-Net's default 1000-epoch trainer, fold 0. Its saved test predictions are re-scored here with the same code as Jeveration's.`,
+    `<b>FLOPs.</b> Jeveration's ≈${(DATA.cost.jeveration.flops / 1e12).toFixed(1)}T is 2 × (3.57B language-model + 0.49B LoRA weights) × ~910 tokens plus 2 × 0.33B vision weights × 1,728 patches; attention scores are not counted. XTinyU-Net's is torch's FlopCounterMode count.`,
+    `<b>FIVES.</b> Training loss on FIVES stayed flat for the whole run and the model predicts almost no vessel pixels. Vessels 1–3 px wide are below what a 144×192 output upsampled can draw, and plain cross-entropy lets a rare thin class be ignored.`,
+  ].map(t => `<p>${t}</p>`).join("");
+})();
+</script>
