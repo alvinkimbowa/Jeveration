@@ -98,7 +98,7 @@ def build(a):
 class SplitStrategy:
     def __init__(self, a, comm, dev0, dev1):
         self.comm = comm
-        self.model = SegModel(a.weights, a.split_layer, dev0, dev1)
+        self.model = SegModel(a.weights, a.split_layer, dev0, dev1, skip16=a.skip16)
         self.params = [p for _, p in self.model.trainable()]
         self.sync = GradSync(self.params, comm, a.clip)
 
@@ -139,7 +139,7 @@ class FSDPStrategy:
             mesh = init_device_mesh("cuda", (shard,), mesh_dim_names=("shard",))
         else:
             mesh = init_device_mesh("cuda", (comm.world // shard, shard), mesh_dim_names=("replicate", "shard"))
-        model = SegModel(a.weights, None, comm.device, comm.device, place=False)
+        model = SegModel(a.weights, None, comm.device, comm.device, place=False, skip16=a.skip16)
         kw = {"mesh": mesh, "mp_policy": MixedPrecisionPolicy(param_dtype=torch.bfloat16, reduce_dtype=torch.float32),
               "offload_policy": CPUOffloadPolicy() if a.cpu_offload else OffloadPolicy()}
         # Groups follow modules whose forward is called: SegModel runs the layers, the embeddings and the final norm

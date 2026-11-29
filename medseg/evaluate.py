@@ -43,7 +43,8 @@ def main():
     ap.add_argument("--overlays", type=int, default=6)
     a = ap.parse_args()
     run_dir = os.path.join(RUNS, a.run)
-    model = SegModel(a.weights, a.split_layer, *local_devices(a.gpus)).eval()
+    skip16 = json.load(open(os.path.join(run_dir, "args.json"))).get("skip16", False)
+    model = SegModel(a.weights, a.split_layer, *local_devices(a.gpus), skip16=skip16).eval()
     ck = torch.load(os.path.join(run_dir, a.ckpt), map_location="cpu", weights_only=False)
     params = dict(model.trainable())
     assert set(ck["ema"]) == set(params), "checkpoint and model disagree on the trainable parameters"

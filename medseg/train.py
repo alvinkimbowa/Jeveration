@@ -40,6 +40,8 @@ def parse():
                     help="fsdp: GPUs sharing one copy of the model; 0: the GPUs of a machine, 1: a whole copy per GPU")
     ap.add_argument("--cpu-offload", action="store_true", help="fsdp: keep parameters and optimizer state in CPU memory")
     ap.add_argument("--split-layer", type=int, default=16, help="split: first backbone layer on the second GPU")
+    ap.add_argument("--skip16", action="store_true",
+                    help="add the vision tower's 16 px patch features to the head (medseg/model.py)")
     ap.add_argument("--steps", type=int, default=1700, help="optimizer steps")
     ap.add_argument("--batch", type=int, default=48, help="images per optimizer step over all processes")
     ap.add_argument("--micro-batch", type=int, default=4, help="images per forward pass of one process")
