@@ -1,6 +1,6 @@
 """Test-set evaluation of a trained run: label PNGs at each label's native size, then Dice / HD95 / MASD per case.
 
-    python -m medseg.evaluate --run jev_med [--ckpt best.pt] [--split-layer 14]
+    python -m medseg.evaluate --run jev_med [--ckpt best.pt] [--gpus 2 --split-layer 14]
 
 Writes runs/<run>/test/<dataset>/preds/<case>.png, metrics.csv (per case + MEAN), metrics_violin.png and a few
 overlays, and runs/<run>/test/summary.json with every dataset's MEAN row.
@@ -15,7 +15,7 @@ from PIL import Image
 
 from .data import ROOT, SegSet
 from .metrics import nanmean, score_folder
-from .model import SegModel, upsample_to
+from .model import SegModel, local_devices, upsample_to
 from .tasks import NUM_CLASSES, TASKS
 from .train import RUNS
 
@@ -37,12 +37,13 @@ def main():
     ap.add_argument("--ckpt", default="best.pt")
     ap.add_argument("--weights", default="weights/jeveration.pt")
     ap.add_argument("--datasets", default=",".join(TASKS))
-    ap.add_argument("--split-layer", type=int, default=16)
+    ap.add_argument("--gpus", type=int, choices=(1, 2), default=2, help="GPUs the model is spread over")
+    ap.add_argument("--split-layer", type=int, default=16, help="first backbone layer on the second GPU")
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--overlays", type=int, default=6)
     a = ap.parse_args()
     run_dir = os.path.join(RUNS, a.run)
-    model = SegModel(a.weights, a.split_layer).eval()
+    model = SegModel(a.weights, a.split_layer, *local_devices(a.gpus)).eval()
     ck = torch.load(os.path.join(run_dir, a.ckpt), map_location="cpu", weights_only=False)
     params = dict(model.trainable())
     assert set(ck["ema"]) == set(params), "checkpoint and model disagree on the trainable parameters"

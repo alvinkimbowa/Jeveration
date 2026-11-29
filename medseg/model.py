@@ -1,12 +1,16 @@
-"""Jeveration's dense-prediction path, trainable, with the backbone's layers split over two GPUs.
+"""Jeveration's dense-prediction path, trainable, on one GPU or with the backbone's layers split over two.
 
     picture + instruction -> frozen vision tower -> prefix (prompts.build_prefix) + 18 x 24 spatial queries
     -> backbone layers 0..k-1 on dev0 -> layers k.. on dev1 -> seg head -> 2-class map [B, 2, 144, 192]
+
+With dev0 == dev1 the whole model sits on one GPU (needs about 20 GB); a split fits two 12 GB cards.
 
 Trained, as in Jeveration: the shared LoRA adapters, the spatial queries, dense_q_vis and the head. The backbone's own
 weights and the vision tower stay frozen. Autograd follows the hidden state across the device boundary, so backward
 needs nothing extra; each layer's LoRA weights, gradients and optimizer state live on that layer's GPU.
 """
+import os
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -23,6 +27,16 @@ from .tasks import NUM_CLASSES, TASKS
 GENERATION_MODULES = ("z_in", "t_mlp", "h_mlp", "cond", "head", "code_head", "code_wide")
 
 
+def local_devices(gpus_per_process):
+    """(dev0, dev1) for a process that spreads the model over gpus_per_process (1 or 2) GPUs: process LOCAL_RANK on a
+    machine takes the next gpus_per_process visible GPUs"""
+    first = int(os.environ.get("LOCAL_RANK", 0)) * gpus_per_process
+    if first + gpus_per_process > torch.cuda.device_count():
+        raise RuntimeError(f"process {first // gpus_per_process} needs GPUs {first}..{first + gpus_per_process - 1}, "
+                           f"but only {torch.cuda.device_count()} are visible")
+    return f"cuda:{first}", f"cuda:{first + gpus_per_process - 1}"
+
+
 def _move(x, dev):
     if isinstance(x, torch.Tensor):
         return x.to(dev, non_blocking=True)
@@ -32,9 +46,12 @@ def _move(x, dev):
 
 
 class SegModel(nn.Module):
-    def __init__(self, weights, split_layer, dev0="cuda:0", dev1="cuda:1", backbone=None, grad_checkpoint=True):
+    def __init__(self, weights, split_layer=None, dev0="cuda:0", dev1=None, backbone=None, grad_checkpoint=True,
+                 place=True):
+        """split_layer: first backbone layer on dev1 (ignored on one device); place=False leaves every parameter on the
+        CPU, for a wrapper such as FSDP to place"""
         super().__init__()
-        self.dev0, self.dev1 = torch.device(dev0), torch.device(dev1)
+        self.dev0, self.dev1 = torch.device(dev0), torch.device(dev1 or dev0)
         lm, visual = load_backbone(backbone, torch.bfloat16)
         jev = Jeveration(lm, visual)
         jev.load_weights(weights)
@@ -56,7 +73,7 @@ class SegModel(nn.Module):
 
         self.n_layers = lm.config.num_hidden_layers
         self.layer_types = lm.config.layer_types
-        self.split = split_layer
+        self.split = self.n_layers if split_layer is None or self.dev0 == self.dev1 else split_layer
         self.grad_checkpoint = grad_checkpoint
         self.ptok = SourcePromptTokenizer(load_text_tokenizer(backbone))
         self.instr_ids = {n: self.ptok.encode(t.instruction, cut=False) for n, t in TASKS.items()}
@@ -65,7 +82,8 @@ class SegModel(nn.Module):
         for n, p in self.named_parameters():
             if n.endswith((".lora_A", ".lora_B")) or n.startswith(("dense_queries", "dense_q_vis", "head.")):
                 p.requires_grad_(True)
-        self._place()
+        if place:
+            self._place()
 
     def _place(self):
         d0, d1 = self.dev0, self.dev1
