@@ -89,12 +89,12 @@ td .inf { color: var(--ink-3); font-size: 11px; }
 .caselegend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 8px; vertical-align: -1px; }
 .gallery { display: grid; gap: 18px; }
 .gal-ds { display: grid; gap: 8px; }
-.gal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.gal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
 .gal-case { border: 1px solid var(--rule); border-radius: 6px; padding: 8px; cursor: pointer; background: var(--surface); display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; }
 .gal-case:hover, .gal-case:focus-visible { border-color: var(--ink-3); outline: none; }
-.gal-case .trip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.gal-case .trip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .gal-case canvas { width: 100%; height: auto; display: block; border-radius: 3px; image-rendering: pixelated; }
-.gal-case .cap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font: 11px/1.3 var(--font-data); color: var(--ink-3); }
+.gal-case .cap { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; font: 11px/1.3 var(--font-data); color: var(--ink-3); }
 .gal-case .head { font: 500 11.5px/1.3 var(--font-data); color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
 .notes { display: grid; gap: 8px; font-size: 13.5px; color: var(--ink-2); max-width: 78ch; }
 .notes p { margin: 0; }
@@ -114,7 +114,7 @@ code { font-family: var(--font-data); font-size: .92em; }
   <section>
     <h2>Per-case Dice on the test sets</h2>
     <p class="sub">One box per model and dataset over the per-case test Dice: dots are cases, the line is the median, the
-      diamond is the mean, and the dashed line is XTinyU-Net's mean. <b>Hover a dot</b> to see that case with both models'
+      diamond is the mean, and the dashed line is XTinyU-Net's mean. <b>Hover a dot</b> to see that case with every model's
       predictions; <b>click it</b> to keep it open in the viewer beside the page.</p>
     <div class="legend" id="boxlegend"></div>
     <div class="fig"><div class="panels" id="boxes"></div></div>
@@ -128,8 +128,8 @@ code { font-family: var(--font-data); font-size: .92em; }
 
   <section>
     <h2>Sample cases</h2>
-    <p class="sub">For each dataset, Jeveration's best, median and worst test case by Dice, beside XTinyU-Net on the same
-      image. <span id="gallegend"></span> Click a case to open it in the viewer.</p>
+    <p class="sub">For each dataset, the best, median and worst test case by the skip model's Dice, beside the other models on
+      the same image. <span id="gallegend"></span> Click a case to open it in the viewer.</p>
     <div class="gallery" id="gallery"></div>
   </section>
 
@@ -161,7 +161,8 @@ const DS_COLOR = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
 const pct = v => v == null ? "–" : (100 * v).toFixed(1) + "%";
 const num = (v, d = 2) => v == null ? "–" : v.toFixed(d);
 const mlabel = id => models.find(m => m.id === id).label;
-const mshort = id => id === "jeveration" ? "Jeveration" : "XTinyU-Net";
+const mshort = id => models.find(m => m.id === id).short;
+const P = DATA.primary, PREV = models.find(m => m.jev && m.id !== P).id, jevs = models.filter(m => m.jev);
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
 const tip = document.getElementById("tip");
@@ -176,21 +177,22 @@ function showTip(html, e) {
 
 // Header
 (function header() {
-  const works = dsets.filter(d => d.models.jeveration.dice >= .5), fails = dsets.filter(d => d.models.jeveration.dice < .5);
-  const diff = d => { const g = 100 * (d.models.jeveration.dice - d.models.xtiny.dice); return `${Math.abs(g).toFixed(1)} pts ${g >= 0 ? "above" : "below"}`; };
   const list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  const pts = (a, b) => { const g = 100 * (a - b); return `${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(1)} pts`; };
   document.getElementById("answer").textContent =
-    `One Jeveration model fine-tuned on all four datasets reaches ${list(works.map(d => `${pct(d.models.jeveration.dice)} test Dice on ${d.label} (${diff(d)} XTinyU-Net)`))}` +
-    (fails.length ? `, and fails on ${list(fails.map(d => `${d.label} (${pct(d.models.jeveration.dice)})`))}.` : ".");
-  const m = DATA.meta;
+    `Adding the vision encoder's 16 px patch features to the segmentation head gives ` +
+    list(dsets.map(d => `${pct(d.models[P].dice)} test Dice on ${d.label} (${pts(d.models[P].dice, d.models[PREV].dice)} vs. without, ` +
+      `${pts(d.models[P].dice, d.models.xtiny.dice)} vs. XTinyU-Net)`)) + ".";
   document.getElementById("meta").innerHTML =
     `Frozen Qwen3.5-4B with Jeveration's released LoRA, dense queries and a 2-class segmentation head, fine-tuned from the release for ` +
-    `${m.steps.toLocaleString()} steps (global batch 48) on the four training sets together; each image comes with a prompt naming its modality and target. ` +
-    `Dice, HD95 and MASD are per case on each dataset's held-out test split, with the xTinyU-Net / nnU-Net metric code, scored identically for both models. ` +
-    `Jeveration is evaluated with its EMA weights at step ${DATA.ckpt_step}.`;
+    `${DATA.runs[P].meta.steps.toLocaleString()} steps (global batch 48) on the four training sets together; each image comes with a prompt naming its modality and target. ` +
+    `The two Jeveration runs differ only in the head's skip from the 16 px patch features. ` +
+    `Dice, HD95 and MASD are per case on each dataset's held-out test split, with the xTinyU-Net / nnU-Net metric code, scored identically for every model. ` +
+    `Each Jeveration run is evaluated with its EMA weights at the step of best mean validation Dice: ` +
+    jevs.map(m => `${m.label} step ${DATA.runs[m.id].meta.ckpt_step}`).join(", ") + `.`;
   document.getElementById("status").innerHTML =
     dsets.map(d => `<span class="chip">${d.label} <b>${d.case_ids.length}</b> test cases</span>`).join("") +
-    `<span class="chip"><b>${(m.steps * m.s_step / 3600).toFixed(1)} h</b> on 3 machines × 2 RTX 4070</span>`;
+    jevs.map(m => { const r = DATA.runs[m.id].meta; return `<span class="chip">${m.short} <b>${(r.steps * r.s_step / 3600).toFixed(1)} h</b> on 3 × 2 RTX 4070</span>`; }).join("");
 })();
 
 // Case thumbnails, loaded per dataset on first use from thumbs/<dataset>.json
@@ -271,7 +273,7 @@ async function casePop(ref, e) {
 function casePopHide() { popToken++; pop.hidden = true; }
 // the viewer steps through a dataset's cases in Jeveration's Dice order, worst first
 const order = {};
-const dsOrder = d => order[d.id] ??= d.case_ids.map((_, i) => i).sort((a, b) => (d.models.jeveration.cases.dice[a] ?? 0) - (d.models.jeveration.cases.dice[b] ?? 0));
+const dsOrder = d => order[d.id] ??= d.case_ids.map((_, i) => i).sort((a, b) => (d.models[P].cases.dice[a] ?? 0) - (d.models[P].cases.dice[b] ?? 0));
 async function casePanel(ref) {
   const { d, i } = ref, id = d.case_ids[i], ord = dsOrder(d), rank = ord.indexOf(i);
   const shown = [null, "gt", ...models.map(m => m.id)];
@@ -369,9 +371,9 @@ function quant(s, q) { const i = (s.length - 1) * q, f = Math.floor(i); return s
   let h = `<thead><tr class="group"><th></th><th colspan="2"></th>${dsets.map(d => `<th colspan="3">${d.label}</th>`).join("")}<th></th></tr>` +
     `<tr><th>Model</th><th>Params</th><th>FLOPs</th>${dsets.map(() => `<th>Dice</th><th>HD95</th><th>MASD</th>`).join("")}<th>Mean Dice</th></tr></thead><tbody>`;
   for (const r of rows) {
-    const jev = r.m.id === "jeveration";
-    const P = jev ? c.jeveration.params : xP, F = jev ? c.jeveration.flops : xF;
-    h += `<tr><td>${r.m.label}</td><td class="num">${fmtP(P)}${jev ? rel(P, xP) + `<br><span class="inf">${fmtP(c.jeveration.trainable)} trained</span>` : ""}</td>` +
+    const jev = r.m.jev;
+    const Pm = jev ? r.m.params : xP, F = jev ? r.m.flops : xF;
+    h += `<tr><td>${r.m.label}</td><td class="num">${fmtP(Pm)}${jev ? rel(Pm, xP) + `<br><span class="inf">${fmtP(r.m.trainable)} trained</span>` : ""}</td>` +
       `<td class="num">${jev ? "≈" : ""}${fmtF(F)}${jev ? rel(F, xF) : ""}</td>`;
     r.cells.forEach((x, ci) => {
       const higher = x.k === "dice", cls = mark(x.v, rr => rr.cells[ci].v, higher);
@@ -401,7 +403,7 @@ function quant(s, q) { const i = (s.length - 1) * q, f = Math.floor(i); return s
     const row = box.querySelector(".gal-row");
     for (const [tag, i] of picks) {
       const id = d.case_ids[i], maskOnly = MASK_ONLY.has(d.id);
-      const shown = maskOnly ? ["gt", "jeveration", "xtiny"] : [null, "jeveration", "xtiny"];
+      const shown = maskOnly ? ["gt", ...models.map(m => m.id)] : [null, ...models.map(m => m.id)];
       const b = document.createElement("button"); b.className = "gal-case"; b.type = "button";
       b.setAttribute("aria-label", `Open ${d.label} case ${id} in the viewer`);
       b.innerHTML = `<div class="head"><span>${tag}</span><span>${id}</span></div><div class="trip">${shown.map(() => "<canvas></canvas>").join("")}</div>` +
@@ -420,14 +422,17 @@ document.getElementById("curvenote").textContent =
   `share of the batch, averaged over 50 steps. Hover a panel for values.`;
 function curves() {
   const host = document.getElementById("curves"); host.innerHTML = "";
-  const V = DATA.val, Tr = DATA.train, maxStep = DATA.meta.steps;
-  document.getElementById("curvelegend").innerHTML = dsets.map((d, k) => `<span><i class="sw" style="background:${DS_COLOR[k]}"></i>${d.label}</span>`).join("") +
-    (metric === "dice" ? `<span><i class="sw" style="background:var(--ink)"></i>mean</span>` : `<span>· train dashed, val solid</span>`);
-  const panels = metric === "dice"
-    ? [{ title: "Validation Dice", series: [...dsets.map((d, k) => ({ label: d.label, x: V.step, y: V[d.id + "_dice"], color: DS_COLOR[k] })),
-        { label: "mean", x: V.step, y: V.mean_dice, color: "var(--ink)", width: 2.4 }], lo: 0, hi: 1, fmt: v => (100 * v).toFixed(0), tipf: pct }]
-    : [{ title: "Cross-entropy loss", series: [...dsets.map((d, k) => ({ label: d.label + " train", x: Tr.step, y: Tr["loss_" + d.id], color: DS_COLOR[k], dash: "4 3" })),
-        ...dsets.map((d, k) => ({ label: d.label + " val", x: V.step, y: V[d.id + "_loss"], color: DS_COLOR[k] }))], lo: 0, fmt: v => v.toFixed(2), tipf: v => v == null ? "–" : v.toFixed(3) }];
+  const maxStep = Math.max(...jevs.map(m => DATA.runs[m.id].meta.steps));
+  document.getElementById("curvelegend").innerHTML = jevs.map(m => `<span><i class="sw" style="background:${m.color}"></i>${m.label}</span>`).join("") +
+    (metric === "loss" ? `<span>· train dashed, val solid</span>` : "");
+  const keys = [["mean", "Mean of the four datasets"], ...dsets.map(d => [d.id, d.label])];
+  const panels = keys.map(([k, title]) => metric === "dice"
+    ? { title: `${title}: validation Dice`, lo: 0, hi: 1, fmt: v => (100 * v).toFixed(0), tipf: pct,
+        series: jevs.map(m => { const V = DATA.runs[m.id].val; return { label: m.short, x: V.step, y: V[k + "_dice"], color: m.color, width: 2 }; }) }
+    : { title: `${title}: cross-entropy loss`, lo: 0, fmt: v => v.toFixed(2), tipf: v => v == null ? "–" : v.toFixed(3),
+        series: jevs.flatMap(m => { const R = DATA.runs[m.id], V = R.val, Tr = R.train;
+          return [{ label: m.short + " val", x: V.step, y: V[k + "_loss"], color: m.color, width: 2 },
+                  { label: m.short + " train", x: Tr.step, y: Tr[k === "mean" ? "loss" : "loss_" + k], color: m.color, dash: "4 3" }]; }) });
   for (const p of panels) {
     const div = document.createElement("div"); div.className = "panel"; div.innerHTML = `<h3>${p.title}</h3>`; host.appendChild(div);
     const W = 640, H = 260, L = 38, R = 12, T = 10, B = 26;
@@ -467,19 +472,24 @@ curves();
 
 // Method notes
 (function notes() {
-  const m = DATA.meta;
+  const m = DATA.runs[P].meta, o = DATA.runs[PREV].meta;
   document.getElementById("notes").innerHTML = [
     `<b>Model.</b> Jeveration's frozen Qwen3.5-4B and vision tower, with its released rank-256 LoRA, 18×24 dense queries and their visual embedding trained further, ` +
     `and one new 2-class head (Linear 2560→1024, SiLU, Linear 1024→16·16·2 per query) shared by all four datasets. Its first layer starts from the released NYUv2 segmentation head. ` +
+    `<b>16 px skip.</b> In the skip model, the head's first layer runs per query as before; its 1024-d output is copied to the query's four 16 px patches, ` +
+    `each patch adds its own vision feature (the merger's LayerNorm output, before the 2×2 merge) through a linear 1024→1024 map, then a further ` +
+    `1024→1024 layer with SiLU and the last layer, now 1024→8·8·2 per patch. The patch windows are blended on the 36×48 grid into the same 144×192 output (2.1M added parameters). ` +
     `The head's 144×192 output is upsampled bilinearly to each label's size. Inputs are resized to 576×768, so square images are stretched.`,
     `<b>Prompts.</b> Each image is paired with "Segment this &lt;modality&gt;: give every pixel one of these classes: background, &lt;target&gt;.", e.g. ` +
     `"Segment this breast ultrasound image: … background, breast lesion."`,
     `<b>Training.</b> AdamW, learning rate 1e-5 for LoRA and queries and 1e-4 for the head, 50 warm-up steps then cosine decay, EMA 0.999, per-pixel cross-entropy. ` +
-    `Datasets are drawn equally often. ${m.steps.toLocaleString()} steps of 48 images (16 per machine), data-parallel over three machines, each splitting the model across its two 12 GB GPUs; ` +
-    `${m.s_step.toFixed(1)} s per step (${m.s_compute.toFixed(1)} s compute, ${m.s_sync.toFixed(1)} s gradient exchange), peak ${m.mem.toFixed(1)} GB per GPU.`,
+    `Datasets are drawn equally often. ${m.steps.toLocaleString()} steps of 48 images over three machines with two 12 GB GPUs each, the same recipe and seed for both Jeveration runs. ` +
+    `The skip model trained with FSDP2 over the six GPUs (parameters and optimizer state kept in CPU memory): ${m.s_step.toFixed(1)} s per step, peak ${m.mem.toFixed(1)} GB per GPU. ` +
+    `The model without it split each copy across a machine's two GPUs: ${o.s_step.toFixed(1)} s per step (${o.s_sync.toFixed(1)} s gradient exchange), peak ${o.mem.toFixed(1)} GB per GPU.`,
     `<b>Reference.</b> XTinyU-Net (width 8) trained separately on each dataset with nnU-Net's default 1000-epoch trainer, fold 0. Its saved test predictions are re-scored here with the same code as Jeveration's.`,
     `<b>FLOPs.</b> Jeveration's ≈${(DATA.cost.jeveration.flops / 1e12).toFixed(1)}T is 2 × (3.57B language-model + 0.49B LoRA weights) × ~910 tokens plus 2 × 0.33B vision weights × 1,728 patches; attention scores are not counted. XTinyU-Net's is torch's FlopCounterMode count.`,
-    `<b>FIVES.</b> Training loss on FIVES stayed flat for the whole run and the model predicts almost no vessel pixels. Vessels 1–3 px wide are below what a 144×192 output upsampled can draw, and plain cross-entropy lets a rare thin class be ignored.`,
+    `<b>FIVES.</b> Without the skip, the model predicts almost no vessel pixels (${pct(dsets.find(d => d.id === "fives").models[PREV].dice)} test Dice). ` +
+    `With it, FIVES reaches ${pct(dsets.find(d => d.id === "fives").models[P].dice)}, still far below XTinyU-Net: vessels 1–3 px wide are below what a 144×192 output upsampled can draw.`,
   ].map(t => `<p>${t}</p>`).join("");
 })();
 </script>

@@ -1,8 +1,9 @@
-"""Gather the medical segmentation results of one Jeveration run into data.json, thumbs/<dataset>.json and index.html.
+"""Gather the medical segmentation results of the Jeveration runs in RUNS into data.json, thumbs/<dataset>.json and
+index.html.
 
 Usage, from the Jeveration root:
-    .venv/bin/python results/medseg/build.py [--run jev_med_13h]
-Needs runs/<run>/test/<dataset>/{metrics.csv,preds/} from medseg.evaluate and results/medseg/reference/<dataset>/
+    .venv/bin/python results/medseg/build.py
+Needs runs/<run>/test/<dataset>/{metrics.csv,preds/} from medseg.evaluate for every run and results/medseg/reference/<dataset>/
 metrics.csv from score_reference.py. index.html is template.html with the data inlined; the thumbnail files are
 published beside it.
 
@@ -40,6 +41,11 @@ COST = {
               "flops": {"busbra": 844592640, "echonet": 85964032, "isic2018": 469323776, "fives": 469323776}},
 }
 SIZE = 256
+# Jeveration runs, first one the page's headline model: (run, label, short label, colour, extra trainable parameters)
+RUNS = [
+    ("jev_med_skip16", "Jeveration + 16 px skip", "Jev + skip", "var(--s1)", 2.10e6),
+    ("jev_med_13h", "Jeveration", "Jeveration", "var(--s2)", 0),
+]
 
 
 def read_metrics(path):
@@ -71,8 +77,9 @@ def load_image(name, case):
     return np.stack(arrs, -1) if len(arrs) == 3 else arrs[0]
 
 
-def thumbs(name, case_ids, run):
-    pred_dirs = {"jeveration": ROOT / "runs" / run / "test" / name / "preds", "xtiny": XTINY / XTINY_PREDS[name]}
+def thumbs(name, case_ids):
+    pred_dirs = {r[0]: ROOT / "runs" / r[0] / "test" / name / "preds" for r in RUNS}
+    pred_dirs["xtiny"] = XTINY / XTINY_PREDS[name]
     out = {}
     for case in case_ids:
         img = load_image(name, case)
@@ -123,25 +130,29 @@ def curves(run):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="jev_med_13h")
     ap.add_argument("--no-thumbs", action="store_true")
     args = ap.parse_args()
-    test = json.loads((ROOT / "runs" / args.run / "test/summary.json").read_text())
     datasets = []
     for name, label, modality in DATASETS:
-        jev = read_metrics(ROOT / "runs" / args.run / "test" / name / "metrics.csv")
-        ref = read_metrics(HERE / "reference" / name / "metrics.csv")
-        ids = sorted(set(jev) & set(ref))
+        per = {r[0]: read_metrics(ROOT / "runs" / r[0] / "test" / name / "metrics.csv") for r in RUNS}
+        per["xtiny"] = read_metrics(HERE / "reference" / name / "metrics.csv")
+        ids = sorted(set.intersection(*(set(c) for c in per.values())))
         datasets.append({"id": name, "label": label, "modality": modality, "case_ids": ids,
                          "models": {m: {"cases": {k: [c[i][k] for i in ids] for k in ("dice", "hd95", "masd")},
-                                        **summary({i: c[i] for i in ids})} for m, c in (("jeveration", jev), ("xtiny", ref))}})
+                                        **summary({i: c[i] for i in ids})} for m, c in per.items()}})
         if not args.no_thumbs:
-            thumbs(name, ids, args.run)
-    val, train, meta = curves(args.run)
-    data = {"run": args.run, "ckpt_step": test["step"], "datasets": datasets, "cost": COST,
-            "models": [{"id": "jeveration", "label": "Jeveration (4B, LoRA + seg head)", "color": "var(--s1)"},
-                       {"id": "xtiny", "label": "XTinyU-Net (width 8)", "color": "var(--ref)"}],
-            "val": val, "train": train, "meta": meta}
+            thumbs(name, ids)
+    runs = {}
+    for run, *_ in RUNS:
+        val, train, meta = curves(run)
+        meta["ckpt_step"] = json.loads((ROOT / "runs" / run / "test/summary.json").read_text())["step"]
+        runs[run] = {"val": val, "train": train, "meta": meta}
+    jev = COST["jeveration"]
+    models = [{"id": r, "label": lab, "short": short, "color": col, "jev": True, "params": jev["params"] + extra,
+               "trainable": jev["trainable"] + extra, "flops": jev["flops"]} for r, lab, short, col, extra in RUNS]
+    models.append({"id": "xtiny", "label": "XTinyU-Net (width 8)", "short": "XTinyU-Net", "color": "var(--ref)",
+                   "jev": False})
+    data = {"primary": RUNS[0][0], "datasets": datasets, "cost": COST, "models": models, "runs": runs}
     (HERE / "data.json").write_text(json.dumps(data))
     html = (HERE / "template.html").read_text().replace("/*DATA*/null", json.dumps(data))
     (HERE / "index.html").write_text(html)
